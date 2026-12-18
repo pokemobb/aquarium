@@ -27,7 +27,7 @@
   const handle = m => {
     switch (m && m.type) {
       case 'ready': setTimeout(() => { web.ready = true; TB.full(true); lay();
-          TB.state({ char: 'gp_grass_m', side: 'left', scale: 0, speed: 0, friends: false, msg: '', login: false, p5: null, pw: null, r5: 0, rw: 0, updated: 0 });
+          TB.state({ char: 'gp_grass_m', side: 'left', scale: 1, speed: 1, friends: true, msg: '', login: false, p5: null, pw: null, r5: 0, rw: 0, updated: 0 });
           const s = localStorage.getItem(KEY); if (s) TB.load(s); awake(true); }, 0); break;
       case 'save': try { localStorage.setItem(KEY, m.data); } catch (e) {} break;
       case 'full': toggleFull(m.on); break;
