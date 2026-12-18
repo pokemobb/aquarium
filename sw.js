@@ -1,4 +1,4 @@
-const C = 'tank-56d86af0b8', FILES = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "sounds/bubbles.mp3", "sounds/filter.mp3", "sounds/rain.mp3", "sounds/river.mp3", "sounds/stonyriver.mp3", "sounds/swale.mp3", "sounds/trickle.mp3", "sounds/waterfall.mp3"];
+const C = 'tank-a7a236869a', FILES = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "sounds/bubbles.mp3", "sounds/filter.mp3", "sounds/rain.mp3", "sounds/river.mp3", "sounds/stonyriver.mp3", "sounds/swale.mp3", "sounds/trickle.mp3", "sounds/waterfall.mp3"];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(K => Promise.all(K.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 // the page first from the web when there is one (so updates arrive), else from the phone; sounds and icons from the phone

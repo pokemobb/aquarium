@@ -11,9 +11,31 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
+  html { overflow: hidden; }   /* the water's light and the plants reach past the edges: the page itself never slides sideways */
   html, body { background: #05080a !important; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   #bottles { display: none !important; }                       /* the Claude usage bottles live in the Mac app only */
   .pop [data-k=login], .pop .login, .pop [data-act=claudeLogin] { display: none !important; }
+  /* the button row: kept inside the screen at its right edge, whatever is in it */
+  #qbar { left: auto !important; right: calc(10px + env(safe-area-inset-right)) !important; max-width: calc(100vw - 20px); flex-wrap: wrap; justify-content: flex-end; }
+  #qbar > button { width: 30px; height: 30px; } #qbar svg { width: 17px; height: 17px; }   /* a finger, not a mouse pointer */
+  /* the settings card: the whole width of the phone, solid enough to read, scrolling inside; the usage tab (Claude's limits) has nothing to show here */
+  .pop.show { position: fixed !important; left: calc(8px + env(safe-area-inset-left)) !important; right: calc(8px + env(safe-area-inset-right)) !important; width: auto !important; max-width: 520px; margin: 0 auto;
+    top: calc(8px + env(safe-area-inset-top)) !important; max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+    background: rgba(24,28,34,.96) !important; box-sizing: border-box; z-index: 60; }
+  body.narrow .pop, .pop { opacity: 1 !important; }   /* a narrow Mac window dims the card when the mouse leaves it: a phone has no mouse */
+  .pop .tabs button[data-ptab=use] { display: none !important; }
+  /* Mac-only settings: where the token display sits, the Claude Code account, starting with the computer */
+  .pop .hd.acc:has(+ .seg [data-bt]), .pop .seg:has([data-bt]), .pop .hd.acc:has([data-claudelogin]), .pop .hd.acc:has([data-login]), .pop .hd.acc:has([data-login]) + .sub { display: none !important; }
+  .pop .tabs button { font-size: 12px !important; padding: 8px 0 6px !important; } .pop .pclose { width: 32px !important; height: 32px !important; }
+  body:has(.pop.show) #qbar { display: none !important; }
+  /* the card's scroll bar: a thin rounded line that sits inside the card's rounded edge, not a grey gutter */
+  .pop, .pop * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.22) transparent; }
+  .pop::-webkit-scrollbar { width: 6px; background: transparent; }
+  .pop::-webkit-scrollbar-track { background: transparent; margin: 14px 0; }
+  .pop::-webkit-scrollbar-thumb { background: rgba(255,255,255,.22); border-radius: 3px; }
+  .pop::-webkit-scrollbar-thumb:active { background: rgba(255,255,255,.4); }
+  /* everything on the glass hidden: only the tank (a tap brings the buttons back) */
+  body.nobtn #qbar, body.nobtn .pop { display: none !important; }
 </style>
 <script>
 /* the phone stands in for the Mac app: the page talks to it through webkit.messageHandlers.tb */
@@ -24,11 +46,27 @@
   let lock = null; const awake = async on => { try { if (on && !lock && navigator.wakeLock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } else if (!on && lock) { lock.release(); lock = null; } } catch (e) {} };
   const fullOn = () => !!document.fullscreenElement;
   const toggleFull = on => { try { if (on ?? !fullOn()) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.(); } catch (e) {} };
+  const gear = () => {   // the phone has no menu bar and no bottles: a gear in the tank's own button row opens the settings card
+    const q = document.getElementById('qbar'); if (!q || q.querySelector('.gear')) return;
+    const b = document.createElement('button'); b.className = 'gear'; b.title = 'ตั้งค่าตู้ปลา'; b.setAttribute('aria-label', 'ตั้งค่าตู้ปลา');
+    b.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" style="fill:none;stroke:rgba(255,255,255,.9)"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>';
+    b.addEventListener('click', e => { e.stopPropagation(); try { if (popTab === 'use') popTab = 'fish'; } catch (x) {} TB.openSettings(); });
+    q.appendChild(b);
+    const h = document.createElement('button'); h.className = 'hideall'; h.title = 'ซ่อนปุ่มทั้งหมด (แตะจอเพื่อให้กลับมา)'; h.setAttribute('aria-label', h.title);
+    h.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><path d="M4 4l16 16"/></svg>';
+    h.addEventListener('click', e => { e.stopPropagation(); hideBtns(true); });
+    q.appendChild(h);
+    if (localStorage.getItem('tbNoBtn') === '1') hideBtns(true);
+  };
+  const hideBtns = on => { document.body.classList.toggle('nobtn', on); try { localStorage.setItem('tbNoBtn', on ? '1' : '0'); } catch (e) {} if (on) try { closePop(); } catch (e) {} };
+  /* buttons hidden: the first tap anywhere only brings them back (it does not also reach the tank) */
+  for (const ev of ['pointerdown', 'mousedown', 'touchstart', 'click', 'mouseup', 'pointerup', 'touchend']) addEventListener(ev, e => { if (!document.body.classList.contains('nobtn')) return; e.stopPropagation(); if (ev !== 'touchstart' && ev !== 'touchend') e.preventDefault(); if (ev === 'pointerup' && !hideBtns.t) hideBtns.t = setTimeout(() => { hideBtns.t = 0; hideBtns(false); }, 350); }, { capture: true, passive: false });
+  const dayOnce = () => { try { const C = cfg(); if (!C.webDay) { C.webDay = 1; C.daynight = 'day'; } } catch (e) {} };   /* the phone first took "light follows the clock": in the evening that is golden-orange water. Like the Mac: day light, unless chosen in the settings */
   const handle = m => {
     switch (m && m.type) {
       case 'ready': setTimeout(() => { web.ready = true; TB.full(true); lay();
           TB.state({ char: 'gp_grass_m', side: 'left', scale: 1, speed: 1, friends: true, msg: '', login: false, p5: null, pw: null, r5: 0, rw: 0, updated: 0 });
-          const s = localStorage.getItem(KEY); if (s) TB.load(s); awake(true); }, 0); break;
+          const s = localStorage.getItem(KEY); if (s) TB.load(s); dayOnce(); awake(true); gear(); }, 0); break;
       case 'save': try { localStorage.setItem(KEY, m.data); } catch (e) {} break;
       case 'full': toggleFull(m.on); break;
       case 'awake': awake(m.on); break;
