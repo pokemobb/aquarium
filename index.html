@@ -11,7 +11,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
-  html { overflow: hidden; }   /* the water's light and the plants reach past the edges: the page itself never slides sideways */
+  html, body { overflow: hidden; overflow: clip; }   /* the water's light and the plants reach past the edges: the page itself never slides sideways */
   html, body { background: #05080a !important; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   #bottles { display: none !important; }                       /* the Claude usage bottles live in the Mac app only */
   .pop [data-k=login], .pop .login, .pop [data-act=claudeLogin] { display: none !important; }
@@ -58,6 +58,8 @@
     q.appendChild(h);
     if (localStorage.getItem('tbNoBtn') === '1') hideBtns(true);
   };
+  /* nothing may slide the page sideways (a focused button scrolled it 30px and left a dark strip) */
+  addEventListener('scroll', () => { if (scrollX || scrollY) scrollTo(0, 0); }, { passive: true });
   const hideBtns = on => { document.body.classList.toggle('nobtn', on); try { localStorage.setItem('tbNoBtn', on ? '1' : '0'); } catch (e) {} if (on) try { closePop(); } catch (e) {} };
   /* buttons hidden: the first tap anywhere only brings them back (it does not also reach the tank) */
   for (const ev of ['pointerdown', 'mousedown', 'touchstart', 'click', 'mouseup', 'pointerup', 'touchend']) addEventListener(ev, e => { if (!document.body.classList.contains('nobtn')) return; e.stopPropagation(); if (ev !== 'touchstart' && ev !== 'touchend') e.preventDefault(); if (ev === 'pointerup' && !hideBtns.t) hideBtns.t = setTimeout(() => { hideBtns.t = 0; hideBtns(false); }, 350); }, { capture: true, passive: false });
@@ -5669,7 +5671,7 @@ const TONES = [{ id: 'auto', name: 'ตามฉาก' },
   { id: 'black', name: 'ดำ', w: ['#020304', '#05070a', '#0a0d10'], haze: '#080a0c', bank: '#000000', ray: '#c8d0d8' }];
 const toneById = id => id === 'photo' ? (cfg().photoTone?.w ? cfg().photoTone : null) : TONES.find(t => t.id === id && t.w);   // 'photo': colours taken from the photo
 const wallOn = () => cfg().bg === 'custom' && cfg().wall === 1;   // a text: one of the ten later scenes, see scWall()
-const toneOf = () => wallOn() ? SW_TONE : SC_TONES[scWall()?.[0]] || toneById(cfg().tone);
+const toneOf = () => (cfg().toneMine && toneById(cfg().tone)) || (wallOn() ? SW_TONE : SC_TONES[scWall()?.[0]] || toneById(cfg().tone));   // a colour picked in the card wins over the scene's own (the cave scenes used to ignore it)
 
 // ---------- pieces (each draws at x, standing on base, w wide, h tall) ----------
 const dShadow = (c, x, base, w, h, a = .3) => { c.fillStyle = `rgba(0,0,0,${a})`; c.beginPath(); c.ellipse(x + w * .04, base, w * .55, Math.max(1.5, h * .1), 0, 0, 7); c.fill(); };
@@ -7595,12 +7597,14 @@ function warmAt() {                                    // low, golden light: a l
 let WARM = 0;
 let LAMP = 0;                                          // the white-blue lamp over the tank: 0 off … 1 on (cfg().lamp, the button in the corner)
 const lampOn = () => cfg().lamp !== false;
+// over dark water (black, dark grey, dark green) the blue-white lamp is softer, or it paints the water blue again
+const lampDim = () => { const T = toneOf(), id = T ? T.w[1] : ''; if (lampDim.id !== id) { lampDim.id = id; const c = id ? rHex(id) : null, y = c ? (.3 * c[0] + .59 * c[1] + .11 * c[2]) / 255 : 1; lampDim.k = y < .06 ? .3 : y < .2 ? .3 + (y - .06) / .14 * .7 : 1; } return lampDim.k; };
 function nightStep() {
   const want = tankOn() ? nightAt() : 0; NIGHT += (want - NIGHT) * .08; if (Math.abs(want - NIGHT) < .005) NIGHT = want;
   const ww = tankOn() ? warmAt() : 0; WARM += (ww - WARM) * .05; if (Math.abs(ww - WARM) < .004) WARM = ww;
   const lw = tankOn() && lampOn() ? 1 : 0; LAMP += (lw - LAMP) * .22; if (Math.abs(lw - LAMP) < .01) LAMP = lw;
   const hh = (tankTop() + 4) + 'px';
-  for (const [id, v, k] of [['lamp', LAMP, 1 - NIGHT * .35], ['night', NIGHT * (1 - LAMP * .45), .9], ['moon', NIGHT, 1], ['warm', WARM, .75]]) { const el = $(id), o = (v * k).toFixed(3), h2 = v ? hh : '0', dp = v ? 'block' : 'none'; if (el.style.opacity !== o) el.style.opacity = o; if (el.style.height !== h2) el.style.height = h2; if (el.style.display !== dp) el.style.display = dp; }
+  for (const [id, v, k] of [['lamp', LAMP, (1 - NIGHT * .35) * lampDim()], ['night', NIGHT * (1 - LAMP * .45), .9], ['moon', NIGHT, 1], ['warm', WARM, .75]]) { const el = $(id), o = (v * k).toFixed(3), h2 = v ? hh : '0', dp = v ? 'block' : 'none'; if (el.style.opacity !== o) el.style.opacity = o; if (el.style.height !== h2) el.style.height = h2; if (el.style.display !== dp) el.style.display = dp; }
 }
 let CUR = 0, curTo = 0, curNext = 0, curDir = Math.random() < .5 ? -1 : 1;
 function currentStep(t, dt) {
