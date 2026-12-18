@@ -400,7 +400,7 @@
   #shade, #beams { position: absolute; left: 0; bottom: 0; pointer-events: none; } #beams { mix-blend-mode: screen; }
   #glass { position: absolute; left: 0; bottom: 0; width: 0; height: 0; pointer-events: none; overflow: hidden;   /* the front pane: lit edges, and two faint slanting reflections */
     background: linear-gradient(112deg, transparent 7%, rgba(235,248,255,.05) 7.4%, rgba(235,248,255,.016) 17%, transparent 17.4%, transparent 20%, rgba(235,248,255,.032) 20.3%, rgba(235,248,255,.01) 23.5%, transparent 23.8%);
-    box-shadow: inset 1px 0 0 rgba(225,250,248,.34), inset -1px 0 0 rgba(225,250,248,.34), inset 5px 0 5px -3px rgba(150,225,215,.22), inset -5px 0 5px -3px rgba(150,225,215,.22), inset 0 -1px 0 rgba(225,250,248,.22); }
+    box-shadow: none; }   /* no pale lit lines at the sides and bottom: the water runs right to the window's edge */
   #glint { position: absolute; pointer-events: none; mix-blend-mode: overlay; }
   #caus { position: absolute; left: 0; bottom: 0; pointer-events: none; mix-blend-mode: screen; }
   .soft { position: absolute; pointer-events: none; } .soft > canvas { width: 100%; height: 100%; display: block; visibility: hidden; } .softgl { position: absolute; bottom: 0; }
