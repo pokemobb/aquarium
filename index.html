@@ -2247,9 +2247,12 @@ function sprite(k, h, deg) {                           // three bitmaps per fish
   const P = rParts(k); s = { P, at: performance.now() }; SPR.set(key, s);
   const W0 = Math.ceil(RVB[2] * sc), H0 = Math.ceil(RVB[3] * sc);
   for (const part of P.dor ? ['tail', 'dor', 'body', 'pec'] : ['tail', 'body', 'pec']) {   // a guppy's back fin is a picture of its own: it folds and opens
-    const img = new Image();
-    img.onload = () => paintLater(() => { const c = document.createElement('canvas'); c.width = W0; c.height = H0; c.getContext('2d').drawImage(img, 0, 0, W0, H0); try { fx3d(c, part, P, k); } catch (e) {} try { gloss(c, part, P, k, s); } catch (e) { console.warn('gloss', e); } s[part] = c; });
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${RVB.join(' ')}" width="${W0}" height="${H0}">${hueShift(P.defs + (part === 'body' && P.trunk || P[part]), deg)}</svg>`);
+    const sk = spKey(k, sc, deg, part);                  // shaded before, on this machine: it comes back at once (shading a body takes up to a tenth of a second)
+    const make = () => { const img = new Image();
+      img.onload = () => paintLater(() => { const c = document.createElement('canvas'); c.width = W0; c.height = H0; c.getContext('2d').drawImage(img, 0, 0, W0, H0); try { fx3d(c, part, P, k); } catch (e) {} try { gloss(c, part, P, k, s); } catch (e) { console.warn('gloss', e); } s[part] = c;
+        if (sk) dkSave(sk, c, {}, part === 'body' && s.gl ? s.gl : null); });
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${RVB.join(' ')}" width="${W0}" height="${H0}">${hueShift(P.defs + (part === 'body' && P.trunk || P[part]), deg)}</svg>`); };
+    if (!sk) make(); else spGet(sk).then(o => { if (!o) return make(); if (o.gl) s.gl = o.gl; s[part] = o.cv; }, make);
   }
   return s;
 }
@@ -2369,7 +2372,7 @@ function drawFish(c, k, deg, x, yb, h, o) {   // swimming straight: the body in 
   o.gp ??= String(k).startsWith('gp_');
   if (o.top !== s.top || !s.top) { o.top = outline(s); o.low = s.low; o.rch = Math.max(reachUp(o.top, -.22), reachUp(o.top, 0)); }
   const P = s.P, sc = h / 100, a = Math.sin(o.ph) * o.amp * Math.PI / 180, ch = o.chain, L1 = ch.length - 1;
-  const sg = o.sgm || 0, cb = o.cb || 0, wv = h > 30 && o.gp ? BODY_WAVE * (o.wv || 0) : 0, big = sg > .015 || Math.abs(cb) > .015, ex = big || wv > .002, turns0 = Math.abs(ch[0] - ch[L1]) > .015 || h > 30 && Math.abs(Math.sin(ch[0])) > .03, bent = turns0 || ex, N = !bent ? 1 : !turns0 && !big ? 6 : o.n || (h > 34 ? 16 : h > 14 ? 8 : 4), bw = s.body.width, bh = s.body.height, span = RVB[2] / N;
+  const sg = o.sgm || 0, cb = o.cb || 0, wv = h > 30 && o.gp ? BODY_WAVE * (o.wv || 0) : 0, big = sg > .015 || Math.abs(cb) > .015, ex = big || wv > .002, turns0 = Math.abs(ch[0] - ch[L1]) > .015 || h > 30 && Math.abs(Math.sin(ch[0])) > .03, bent = turns0 || ex, N = !bent ? 1 : !turns0 && !big ? 10 : o.n || (h > 34 ? 16 : h > 14 ? 8 : 4), bw = s.body.width, bh = s.body.height, span = RVB[2] / N;
   const ub = xm => clamp((190 - xm) / (190 - P.pivot[0]), 0, 1), wE = u => .14 + .86 * Math.pow(u, 1.6), exAt = u => sg * .92 * Math.cos(u * 6.283) + cb * (u * 2.3 - 1) + (wv ? wv * (1.376 * Math.pow(u, .6) * Math.sin(o.ph - u * 4) - 4 * wE(u) * Math.cos(o.ph - u * 4)) : 0);   // how far the body is turned out of its line at u (0 nose … 1 tail root)
   const exY = xm => { if (!ex) return 0; const u = ub(xm), z = wv * wE(u) * Math.sin(o.ph - u * 4) + sg * .84 * Math.sin(u * 6.283) / 6.283 + cb * (u * u * 1.15 - u + .25) * .8; return z * 118 * .42; };   // and how far aside: seen a little from above, so the curve shows
   const yawAt = xm => {                                // head turns first, the rest follows a moment later
@@ -2427,9 +2430,12 @@ function drawFish(c, k, deg, x, yb, h, o) {   // swimming straight: the body in 
     if (!away && fs > .45) { const z = nr(fq.xm), sn = fs, hx = Xat(fq.xm + 4), hy = fq.cy + dyAt(fq.xm + 4); c.globalAlpha = ga0 * clamp((fs - .45) / .4, 0, 1); put(hx, hy, 1, 0); c.drawImage(headLight(), -fq.W * sn * z, -fq.rh * z, fq.W * sn * z * 2, fq.rh * z * 2); }   // the head is a ball: lit on the brow, dark under the chin and round the rims
     c.globalAlpha = ga0;
   }
+  const B = []; if (N > 1) for (let j = 0; j <= N; j++) B[j] = dyAt(RVB[0] + span * j);   // the height at each cut: neighbouring pieces share it, so the skin never steps
+  const slab = j => { if (N === 1) { put(X[j], dyAt(RVB[0] + span * (j + .5)), cs[j], 0); if (ex) { const k = exK(j); c.transform(1, k, 0, 1, 0, -k * span / 2); } return; }
+    put(X[j], B[j], cs[j], 0); c.transform(1, (B[j + 1] - B[j]) / span, 0, 1, 0, 0); };
   for (let t = 0; t < N; t++) { const j = away ? N - 1 - t : t, al = skin(j); if (!al) continue;
     if (rd) c.globalAlpha = ga0 * al;
-    put(X[j], dyAt(RVB[0] + span * (j + .5)), cs[j], 0); if (ex) { const k = exK(j); c.transform(1, k, 0, 1, 0, -k * span / 2); }
+    slab(j);
     c.drawImage(BP[j], -.3, RVB[1] - 50, span + .6, RVB[3]);
   }
   if (s.dor) {                                         // the back fin is hinged along the back: the faster it swims the more the water lays it down and back, hanging still it stands open
@@ -2458,7 +2464,7 @@ function drawFish(c, k, deg, x, yb, h, o) {   // swimming straight: the body in 
     if (one) {                                         // swaying only: the two flash pictures in one piece each, leaned along with the body (cheap), brighter as the flank swings to the light
       const p0 = P.pivot[0], k = (exY(150) - exY(p0)) / (150 - p0), sh = clamp(1 + 2.2 * exAt(.7), .4, 1.8);
       for (let n = 0; n < 2; n++) { const q = (n ? .5 - .5 * tw : .5 + .5 * tw) * base * sh; if (q < .05) continue; put(X[0], exY(p0) + k * (RVB[0] - p0), (X[N] - X[0]) / RVB[2], 0); c.transform(1, k, 0, 1, 0, 0); c.globalAlpha = ga0 * Math.min(1, q); c.drawImage(s.gl[n], 0, RVB[1] - 50, RVB[2], RVB[3]); }
-    } else for (let j = 0; j < N; j++) { const f = Math.abs(cs[j]) * skin(j); if (f < .25) continue; put(X[j], dyAt(RVB[0] + span * (j + .5)), cs[j], 0); if (ex) { const k = exK(j); c.transform(1, k, 0, 1, 0, -k * span / 2); }
+    } else for (let j = 0; j < N; j++) { const f = Math.abs(cs[j]) * skin(j); if (f < .25) continue; slab(j);
       for (let n = 0; n < 2; n++) { const q = (n ? .5 - .5 * tw : .5 + .5 * tw) * base * f * (wv ? clamp(1 + 2.4 * exAt(ub(RVB[0] + span * (j + .5))), .3, 1.9) : 1); if (q < .03) continue; c.globalAlpha = ga0 * Math.min(1, q); c.drawImage(gp[n][j], -.3, RVB[1] - 50, span + .6, RVB[3]); } }
     c.globalAlpha = ga0; c.globalCompositeOperation = 'source-over';
   }
@@ -3603,7 +3609,10 @@ function rockSVG(r, w) {
 }
 let tankKey = '';
 let critKey = '';
+let tankReady = false;                                  // the app sends the window's size first and the saved tank a moment later: the tank is built once, for the saved one, not first for an empty default tank (that cost a second of drawing at every start)
+setTimeout(() => { if (!tankReady) { tankReady = true; tankKey = ''; try { render(); } catch (e) {} } }, 2500);   // nothing saved yet: build what there is
 function buildTank() {
+  if (!tankReady) return;
   // a click in the card used to rebuild the whole tank (plants jumped, fish blinked): now only when something it shows has changed
   const key = [L.w, L.ground, tankTop(), Math.round(BH * 10), tankOn(), cfg().bg, cfg().sceneSeed, cfg().tone, cfg().tone === 'photo' ? JSON.stringify(cfg().photoTone) : '', JSON.stringify(cfg().terrain || 0), devicePixelRatio].join('|');
   const C0 = cfg(), ck = [C0.all, C0.school, (C0.schoolSizes || []).join(','), C0.crab, C0.cray, C0.shrimp, C0.turtle, C0.star].join('|');
@@ -5394,7 +5403,7 @@ function surfStep(t) {
 }
 function tick(t) {
   requestAnimationFrame(tick);
-  if (!visible || t - lastFrame < 1000 / (cfg().fps || 60) - 4) return;          // smooth: 60 fps (or 30, set in the card)
+  if (!visible || t - lastFrame < (cfg().fps === 30 ? 1000 / 30 - 4 : 10)) return;          // smooth: every frame the screen gives (only a 120 Hz screen is held to about 60), or 30 when set in the card. Before, a frame that came a little early was skipped, and the fish stood still for a beat several times a second
   lastFrame = t;
   const dt = Math.min(.1, (t - last) / 1000); last = t;
   if (tankOn()) currentStep(t, dt);
@@ -7811,11 +7820,15 @@ function waterGreen(cv) {
 function footShade(c, x, y, R, a) {                    // the dimness under a bush: light comes from above, so it is darkest at the foot
   c.save(); c.translate(x, y); c.scale(1, .26); const g = c.createRadialGradient(0, 0, 0, 0, 0, R); g.addColorStop(0, `rgba(4,8,4,${a})`); g.addColorStop(.45, `rgba(4,8,4,${a * .62})`); g.addColorStop(1, 'rgba(4,8,4,0)'); c.fillStyle = g; c.fillRect(-R, -R, R * 2, R * 2); c.restore();
 }
+const DTMP = [];                                     // two scratch sheets, used again and again, to find where a drawn piece ends
+function decoTmp(i, w, h) { const o = DTMP[i] ||= { v: document.createElement('canvas') }; if (o.v.width < w || o.v.height < h) { o.v.width = Math.max(o.v.width, w); o.v.height = Math.max(o.v.height, h); o.c = o.v.getContext('2d', { willReadFrequently: i === 1 }); } o.c ||= o.v.getContext('2d', { willReadFrequently: i === 1 }); o.c.clearRect(0, 0, w + 1, h + 1); return o; }
 function drawDeco(d) { swAt = d;
   const old = DRT.get(d); if (old) old.els.forEach(e => e.remove());
   const T = decoT(d); if (!T) return;
   const G = decoGeom(d), { H, x, base } = G, mid = !d.f && !d.far && !d.bh && !(d.dep > .6) && !T.float, layer = T.float ? swayS : d.f ? swayF : mid ? swayN : swayB;   // swayS: what floats lies on the water's skin, over its glitter
   let w = G.w, h = G.h, sharp = 0;
+  const dkK = dkKey(d, G), hit = dkK && DK.mem.get(dkK);   // drawn before, on this machine: the finished picture comes back at once
+  if (hit) { const cv = document.createElement('canvas'); cv.width = hit.bmp.width; cv.height = hit.bmp.height; cv.getContext('2d').drawImage(hit.bmp, 0, 0); return decoPlace(d, T, G, mid, layer, cv, hit.cl, hit.ctop, hit.cw, hit.chh, hit.w, hit.h, hit.rp); }
   // draw on a roomy canvas (leaves, branches and roots reach well past the piece's own size), then keep only what was drawn
   const dpr = Math.min(2, devicePixelRatio || 1), below = T.float ? h * .6 + 12 : Math.max(16, T.cat === 'moss' ? h * .5 + 18 : w * .1 + 8);
   for (let grow = 1; ; grow *= 2) {
@@ -7831,15 +7844,19 @@ function drawDeco(d) { swAt = d;
   if (Relief.loss < .97 && sharp < 3) { RTINT = null; sharp++; const f = Math.max(.5, Relief.loss * .98); w *= f; h *= f; grow = .5; continue; }
   if (cut) { oc.save(); oc.setTransform(1, 0, 0, 1, 0, 0); oc.clearRect(0, 0, big.width, big.height); oc.restore(); T.draw(oc, x, base, w, h, seeded(d.seed || 1), 1); }   /* only a little too big: it was stopped half-way, so draw it in full */
   FL.noSh = 0; RTINT = null;   // too big to stay sharp: keep it at the largest size that still renders in full detail
-  const BW = big.width, BH = big.height, px = new Uint32Array(oc.getImageData(0, 0, BW, BH).data.buffer);
-  let l = BW, r = -1, t = BH, bt = -1;
-  for (let yy = 0; yy < BH; yy++) { const row = yy * BW; let any = false;
-    for (let xx = 0; xx < BW; xx++) if (px[row + xx] >>> 24 > 6) { any = true; if (xx < l) l = xx; break; }
+  // where the drawing ends: read a copy shrunk 4 times (two halvings, each the exact mean of 2 × 2 pixels), not the whole big sheet: reading pixels back is the slow part
+  const BW = big.width, BH = big.height, Q = 4, qw = Math.ceil(BW / Q), qh = Math.ceil(BH / Q), hw = Math.ceil(BW / 2), hh = Math.ceil(BH / 2);
+  const h1 = decoTmp(0, hw, hh), h2 = decoTmp(1, qw, qh); h1.c.drawImage(big, 0, 0, hw, hh); h2.c.drawImage(h1.v, 0, 0, hw, hh, 0, 0, qw, qh);
+  const px = new Uint32Array(h2.c.getImageData(0, 0, qw, qh).data.buffer);
+  let l = qw, r = -1, t = qh, bt = -1;
+  for (let yy = 0; yy < qh; yy++) { const row = yy * qw; let any = false;
+    for (let xx = 0; xx < qw; xx++) if (px[row + xx] >>> 24) { any = true; if (xx < l) l = xx; break; }
     if (!any) continue;
-    for (let xx = BW - 1; xx > r; xx--) if (px[row + xx] >>> 24 > 6) { r = xx; break; }
-    if (t === BH) t = yy; bt = yy; }
+    for (let xx = qw - 1; xx > r; xx--) if (px[row + xx] >>> 24) { r = xx; break; }
+    if (t === qh) t = yy; bt = yy; }
   if (r < 0) { l = 0; r = 1; t = 0; bt = 1; }
-  else if ((l === 0 || r === BW - 1 || t === 0) && grow < 4) continue;   // a leaf reached the edge of the sheet: again, with more room
+  else { if ((l === 0 || r === qw - 1 || t === 0) && grow < 4) continue;   // a leaf reached the edge of the sheet: again, with more room
+    l = l * Q - Q; r = r * Q + Q * 2 - 1; t = t * Q - Q; bt = bt * Q + Q * 2 - 1; }
   l = Math.max(0, l - 2); r = Math.min(BW - 1, r + 2); t = Math.max(0, t - 2); bt = Math.min(BH - 1, bt + 2);
   const cv = document.createElement('canvas'); cv.width = r - l + 1; cv.height = bt - t + 1;
   cv.getContext('2d').drawImage(big, l, t, cv.width, cv.height, 0, 0, cv.width, cv.height);
@@ -7868,14 +7885,68 @@ function drawDeco(d) { swAt = d;
       fx.globalAlpha = 1; fx.globalCompositeOperation = 'source-atop'; const G2 = fx.createLinearGradient(0, top, 0, top + ph); G2.addColorStop(0, 'rgba(8,16,8,.3)'); G2.addColorStop(.35, 'rgba(8,16,8,0)'); G2.addColorStop(.6, 'rgba(8,16,8,0)'); G2.addColorStop(1, 'rgba(8,14,6,.4)'); fx.fillStyle = G2; fx.fillRect(0, 0, w, hh);   // thick in the middle, low and dark at the rim
       for (const o of cfg().decor || []) { const OT = decoT(o); if (o === d || o.lo || o.ns || o.far || !OT || OT.float) continue; const g = decoGeom(o), X = (g.x - cl) * dpr, Y = (g.base - ctop) * dpr; footShade(fx, X, Y, g.w * .62 * dpr, .5); } }
     fx.globalCompositeOperation = 'source-over'; }
+  const rp = T.cat === 'rock' || d.t === 'log' ? rockProfile(new Uint32Array(oc.getImageData(0, 0, BW, BH).data.buffer), BW, BH, dpr, left0, top0, cl, cl + cw, H) : null;   // crabs climb it
+  if (dkK) dkSave(dkK, cv, { cl, ctop, cw, chh, w, h, rp });
+  return decoPlace(d, T, G, mid, layer, cv, cl, ctop, cw, chh, w, h, rp);
+  }
+}
+function decoPlace(d, T, G, mid, layer, cv, cl, ctop, cw, chh, w, h, rp) {   // a finished picture of one piece goes into the tank
+  const { H, x, base } = G;
   let gm = null; if (d.y != null && (T.own || T.raw && T.cat === 'plant' && !d.bh)) { gm = document.createElement('canvas'); gm.width = Math.max(1, Math.ceil(cw * .5)); gm.height = Math.max(1, Math.ceil(chh * .5)); gm.getContext('2d').drawImage(cv, 0, 0, gm.width, gm.height); }   // a small copy: the shape the light plays on
   const soft = softOK() ? T.cat === 'rock' || T.still || T.cat === 'wood' || d.far ? 0 : d.lo ? .35 : T.sway ? 1 : .3 : -1;
   const el = soft >= 0 ? softPiece(layer, cv, cl, H - (ctop + chh), cw, chh, soft, !!T.float, '1') : swayPiece(layer, cv, cl, H - (ctop + chh), cw, chh, d.far ? null : T.sway || null, x, '1');   // the far row stands still: one plain picture, no moving layers
-  if (T.cat === 'rock' || d.t === 'log') rockSet(d, cl, 2, rockProfile(px, BW, BH, dpr, left0, top0, cl, cl + cw, H), d.fly); else rockSet(d, null);   // crabs climb it
+  if (rp) rockSet(d, cl, 2, rp, d.fly); else rockSet(d, null);   // crabs climb it
   DRT.set(d, { gm, gx: cl, gy: H - (ctop + chh), gw: cw, gh: chh, els: [el], rect: [x - w * .5, L.h - (H - base) - h, w, h + 4] });
   if ((d.f || mid) && !d.lo) decoFront.push({ vh: h * .8, a: x - w * (T.cat === 'plant' ? .35 : .45), b: x + w * (T.cat === 'plant' ? .35 : .45), h: H - base + h * .8, d });
-  return;
-  }
+}
+// ---------- finished scene pieces are kept on this machine (IndexedDB): drawing a scene's plants leaf by leaf takes seconds, a scene seen before comes back at once ----------
+// the key holds everything the picture depends on: this very program (a hash of its text), the piece, its size and place, the water's tint and the whole scene
+var DK = { db: null, ver: '', scene: '', mem: new Map(), q: [], busy: false };
+const dkHash = (t, st = 1) => { let a = 2166136261 >>> 0, b = 5381; for (let i = 0; i < t.length; i += st) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = (b * 33 + c) >>> 0; } return a.toString(36) + b.toString(36) + t.length.toString(36); };
+function dkVer() { if (!DK.ver) { const t = [...document.scripts].reduce((a, s) => s.text.length > a.length ? s.text : a, ''); DK.ver = dkHash(t); } return DK.ver; }
+function spKey(k, sc, deg, part) { return window.indexedDB && DK ? ['sp', dkVer(), k, Math.round(sc * 50), deg, part].join('|') : null; }   // a fish picture: kind, size (sc already holds the screen's sharpness), colour turn, part
+async function spGet(key) {
+  const db = await dkOpen(); if (!db) return null;
+  const o = await new Promise(r => { try { const g = db.transaction('p').objectStore('p').get(key); g.onsuccess = () => r(g.result || null); g.onerror = () => r(null); } catch (e) { r(null); } });
+  if (!o) return null;
+  const toCv = async b => { const bm = await createImageBitmap(b), c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); bm.close?.(); return c; };
+  return { cv: await toCv(o.b), gl: o.gl ? await Promise.all(o.gl.map(toCv)) : null };
+}
+function dkKey(d, G) {
+  if (edOn || !window.indexedDB) return null; dkVer();
+  const r = v => Math.round(v * 100) / 100;
+  return [DK.ver, Math.min(2, devicePixelRatio || 1), DK.scene, JSON.stringify(d), [G.w, G.h, G.x, G.base, G.H].map(r).join(','), JSON.stringify(toneOf()?.w || 0)].join('|');
+}
+function dkOpen() {
+  return DK.db ||= new Promise(res => { try { const q = indexedDB.open('tankDeco', 1); q.onupgradeneeded = () => q.result.createObjectStore('p').createIndex('at', 'at'); q.onsuccess = () => { res(q.result); setTimeout(() => dkPrune(q.result), 60e3); }; q.onerror = q.onblocked = () => res(null); } catch (e) { res(null); } });
+}
+function dkPrune(db) {                                // pictures made by an older version of this program are never used again: free their room on the disk
+  try { const v = dkVer(), st = db.transaction('p', 'readwrite').objectStore('p'), cu = st.openKeyCursor ? st.openKeyCursor() : st.openCursor();
+    cu.onsuccess = e => { const c = e.target.result; if (!c) return; const k = String(c.key); if (!(k.startsWith(v + '|') || k.startsWith('sp|' + v + '|'))) st.delete(c.primaryKey ?? c.key); c.continue(); }; } catch (e) {}
+}
+async function dkLoad(list) {                         // before a scene is built: fetch the pictures of its pieces that were drawn before (decoded off the main thread)
+  { const C = cfg(); DK.scene = dkHash(JSON.stringify([C.decor || [], C.grav, C.wall, C.terrain, C.light, C.sub, L.w, L.h, L.ground])); }
+  const keys = new Set(list.map(d => decoT(d) && dkKey(d, decoGeom(d))).filter(Boolean));
+  for (const [k, o] of DK.mem) if (!keys.has(k)) { o.bmp.close?.(); DK.mem.delete(k); }
+  const db = await dkOpen(); if (!db || !keys.size) return;
+  const want = [...keys].filter(k => !DK.mem.has(k)); if (!want.length) return;
+  const recs = await new Promise(res => { const out = []; try { const st = db.transaction('p').objectStore('p'); let n = want.length; for (const k of want) { const g = st.get(k); g.onsuccess = () => { if (g.result) out.push([k, g.result]); if (!--n) res(out); }; g.onerror = () => { if (!--n) res(out); }; } } catch (e) { res(out); } });
+  await Promise.all(recs.map(async ([k, o]) => { try { DK.mem.set(k, { ...o, bmp: await createImageBitmap(o.b) }); } catch (e) {} }));
+}
+function dkSave(k, cv, meta, more) {                  // kept a little later, one at a time, while nothing else is being drawn (more: extra pictures that belong with it)
+  const cp = cv => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); return c; }, c = cp(cv);
+  DK.q.push([k, c, meta, more ? more.map(cp) : null]); if (DK.q.length > 160) DK.q.shift(); dkRun();
+}
+function dkRun() {
+  if (DK.busy || !DK.q.length) return; DK.busy = true;
+  setTimeout(async () => {
+    const [k, c, meta, more] = DK.q.shift(), blob = c => new Promise(r => c.toBlob(r, 'image/png'));
+    try { const db = await dkOpen(), b = db && await blob(c), gl = b && more ? await Promise.all(more.map(blob)) : null;
+      if (b && (!more || gl.every(Boolean))) await new Promise(r => { const tx = db.transaction('p', 'readwrite'), st = tx.objectStore('p'); st.put({ ...meta, b, ...(gl ? { gl } : {}), at: Date.now() }, k);
+        const n = st.count(); n.onsuccess = () => { if (n.result > 1000) { let m = n.result - 850; st.index('at').openCursor().onsuccess = e => { const cu = e.target.result; if (cu && m-- > 0) { cu.delete(); cu.continue(); } }; } };   // only the newest 850 are kept
+        tx.oncomplete = tx.onerror = tx.onabort = r; }); } catch (e) {}
+    DK.busy = false; dkRun();
+  }, 250);
 }
 // the painted scenes have nothing a fish could pass behind: a few pieces that suit each one stand in the middle of the tank
 const BG_HIDE = { zen: ['mossstone', 'fern'], mossrock: ['mossstone', 'fern'], marine: ['dragon', 'smoothlava'], reef: ['dragon', 'smoothlava'], falls: ['fern', 'river'], stream: ['vallis', 'river'], blackwater: ['sword', 'river'], planted: ['rotala', 'sword'] };
@@ -7892,7 +7963,7 @@ function buildDecor() {
   const step = () => { if (job !== buildJob) return; const t0 = performance.now();
     while (i < list.length && (i === 0 || performance.now() - t0 < 24)) { const d = list[i++]; if ((cfg().decor || []).includes(d) && !DRT.get(d)) drawDeco(d); }
     edSel(); if (i < list.length) setTimeout(step, 0); };
-  step(); if (L.win) postFocus();
+  const go = () => { if (job === buildJob) step(); }; dkLoad(list).then(go, go); if (L.win) postFocus();
 }
 let buildJob = 0;
 function postFocus() {                                 // where the scene's eye goes (wood, a group of stones): a program window centres its view there
@@ -9622,6 +9693,7 @@ window.TB = {
     if (pop.classList.contains('show')) { pop.innerHTML = popHTML(); placePop(); }
   },
   load(json) {                                         // saved pet from the app
+    const first = !tankReady; tankReady = true; if (first) tankKey = '';
     try {
       const o = typeof json === 'string' ? JSON.parse(json) : json;
       Object.assign(P, o, { coll: Object.assign({}, P.coll, o.coll || {}) });
@@ -9630,7 +9702,7 @@ window.TB = {
       if (!o.tankV) { P.school = 12; P.tankV = 1; }       // the full-screen tank is the new default
       decay(Math.min(48, (Date.now() - (o.saved || Date.now())) / 36e5), false);
       newDayCheck(); render();
-    } catch (e) {}
+    } catch (e) { if (first) try { render(); } catch (e2) {} }   // nothing usable was saved: the tank is still built
   },
   weather() {},                                        // no umbrella any more
   openSettings() { pop.classList.contains('show') ? closePop() : openPop(); },
